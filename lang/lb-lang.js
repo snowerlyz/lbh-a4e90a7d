@@ -6,7 +6,7 @@ var lang="zh"; try{ lang=localStorage.getItem(KEY)==="en"?"en":"zh"; }catch(e){}
 var TITLE={zh:"土銀檔案尋寶趣",en:"Land Bank Archive Treasure Hunt"};
 document.title=TITLE[lang]; document.documentElement.lang=lang==="en"?"en":"zh-Hant";
 var bc=new BroadcastChannel(CH);
-var layout=null, busy=false;
+var layout=null, busy=false, gotPos=false;
 /* 各頁按鈕中心位置（以 1920×1080 遊戲畫面座標）；null＝不顯示 */
 var POS={"載入頁":null,"開始":[1755,85],"地圖":[205,85],"遊玩次數":[1755,85]};
 function posFor(n){ if(!n) return null; if(n in POS) return POS[n]; if(/^第.關-(考試|檔案)$/.test(n)) return [1420,110]; return [1755,85]; }
@@ -20,6 +20,7 @@ st.textContent="#lbLangBtn{position:fixed;z-index:1000;display:none;cursor:point
 var pre={zh:new Image(),en:new Image()}; pre.zh.src="lang/btn_zh.webp"; pre.en.src="lang/btn_en.webp";
 function render(){ img.src="lang/btn_"+lang+".webp"; }
 function place(){
+  if(gotPos) return;
   var p=posFor(layout), cv=document.querySelector("canvas");
   if(!p||!cv){ el.style.display="none"; return; }
   var r=cv.getBoundingClientRect(); if(!r.width){ el.style.display="none"; return; }
@@ -41,9 +42,12 @@ el.addEventListener("keydown",function(e){ if(e.key==="Enter"||e.key===" "){ e.p
 bc.onmessage=function(e){ var d=e.data||{};
   if(d.type==="hello") bc.postMessage({type:"lang-init",lang:lang});
   else if(d.type==="layout"){ layout=d.name; place(); }
+  else if(d.type==="pos"){ gotPos=true;
+    if(d.hide){ el.style.display="none"; return; }
+    el.style.width=d.width+"px"; el.style.left=d.left+"px"; el.style.top=d.top+"px"; el.style.display="block"; }
   else if(d.type==="applied"){ busy=false; el.classList.remove("busy"); }
 };
-window.addEventListener("resize",function(){ place(); setTimeout(place,300); });
+window.addEventListener("resize",function(){ place(); setTimeout(function(){ place(); bc.postMessage({type:"need-pos"}); },300); });
 document.addEventListener("fullscreenchange",function(){ setTimeout(place,300); });
 function init(){ document.head.appendChild(st); document.body.appendChild(el); render(); }
 if(document.body) init(); else document.addEventListener("DOMContentLoaded",init);

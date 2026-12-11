@@ -14,6 +14,7 @@ var manP=langReady.then(function(){return rawFetch("lang/manifest.json");}).then
 manP.catch(function(e){console.warn("[LB] manifest",e);});
 if(bc){ bc.onmessage=function(e){ var d=e.data||{};
   if(d.type==="lang-init") setInit(d.lang);
+  else if(d.type==="need-pos"&&LB.rt){ LB.place(true); }
   else if(d.type==="set-lang") LB.setLang(d.lang==="en"?"en":"zh");
 }; post({type:"hello"}); }
 self.fetch=function(input,init){
@@ -67,6 +68,53 @@ function applyNames(rt,names,lang){
   todo.forEach(function(n){ p=p.then(function(){return applyType(rt,cache,n,lang);}).catch(function(err){console.warn("[LB]",n,err);}); });
   return p.then(function(){closeCache(cache);});
 }
+
+/* 按鈕自動找空位：不擋到任何畫面上的物件 */
+var BW=240, BH=BW*237/477, MG=16, PREF={"開始":["tr","tl"],"地圖":["tl","tr"],"遊玩次數":["tr","tl"]};
+var cur=null, curName=null, lastVp="";
+function boxesOf(rt,vp){
+  var out=[], O=rt._$objects$_, area=vp.width*vp.height;
+  Object.keys(O).forEach(function(k){ var oc=O[k], arr; if(!oc||!oc._$getAllInstances$_) return;
+    try{ arr=oc._$getAllInstances$_(); }catch(e){ return; }
+    for(var i=0;i<arr.length;i++){ var n=arr[i]; try{
+      if(!n._$getBoundingBox$_||n.isVisible===false||n.opacity===0) continue;
+      var ly=n._$layer$_; if(ly&&(ly.isVisible===false||ly.opacity===0)) continue;
+      var b=n._$getBoundingBox$_(), w=b.right-b.left, h=b.bottom-b.top;
+      if(w*h>area*0.35) continue;
+      if(b.right<=vp.left||b.left>=vp.right||b.bottom<=vp.top||b.top>=vp.bottom) continue;
+      out.push(b);
+    }catch(e){} } });
+  return out;
+}
+function overlap(r,bs){ var a=0; for(var i=0;i<bs.length;i++){ var b=bs[i];
+  var w=Math.min(r.x+BW,b.right)-Math.max(r.x,b.left), h=Math.min(r.y+BH,b.bottom)-Math.max(r.y,b.top);
+  if(w>0&&h>0) a+=w*h; } return a; }
+function candidates(name,vp){
+  var c=[], tr={x:vp.right-MG-BW,y:vp.top+MG}, tl={x:vp.left+MG,y:vp.top+MG};
+  (PREF[name]||(/^第.關-/.test(name)?[[1420,110]]:["tr"])).forEach(function(p){
+    if(p==="tr") c.push(tr); else if(p==="tl") c.push(tl); else c.push({x:p[0]-BW/2,y:p[1]-BH/2}); });
+  for(var row=0;row<3;row++){ var y=vp.top+MG+row*(BH+12);
+    for(var x=vp.right-MG-BW;x>=vp.left+MG;x-=30) c.push({x:x,y:y}); }
+  return c;
+}
+function sendPos(rt,ref,r){
+  var p1=ref._$layerToCssPx$_(r.x,r.y), p2=ref._$layerToCssPx$_(r.x+BW,r.y+BH);
+  post({type:"pos",left:p1[0],top:p1[1],width:p2[0]-p1[0]});
+}
+LB.place=function(force){
+  var rt=LB.rt; if(!rt) return; var name=layoutName(rt);
+  if(!name||name==="載入頁"){ if(curName!==name){ curName=name; cur=null; post({type:"pos",hide:true}); } return; }
+  try{
+    var ls=rt.layout._$getAllLayers$_(), ref=ls[ls.length-1], vp=ref.getViewport();
+    var vk=[vp.left,vp.top,vp.right,vp.bottom].map(Math.round).join(",");
+    var bs=boxesOf(rt,vp);
+    if(!force&&cur&&curName===name&&vk===lastVp&&overlap(cur,bs)===0) return;
+    var best=null,bo=Infinity, cs=candidates(name,vp);
+    for(var i=0;i<cs.length;i++){ var o=overlap(cs[i],bs); if(o<bo){bo=o;best=cs[i]; if(o===0) break;} }
+    cur=best; curName=name; lastVp=vk; sendPos(rt,ref,best);
+  }catch(e){ console.warn("[LB] place",e); }
+};
+
 function enqueue(fn){ LB.q=LB.q.then(fn,fn); return LB.q; }
 LB.setLang=function(lang){
   LB.lang=lang;
@@ -80,6 +128,7 @@ LB.onStartup=function(rt){
     var name=layoutName(rt); post({type:"layout",name:name});
     return enqueue(function(){ return manP.then(function(){ return applyNames(rt,LB.man.layouts[name]||[],LB.lang); }); });
   });
-  rt.addEventListener("afteranylayoutstart",function(){ post({type:"layout",name:layoutName(rt)}); });
+  rt.addEventListener("afteranylayoutstart",function(){ post({type:"layout",name:layoutName(rt)}); LB.place(true); setTimeout(function(){LB.place(true);},1200); });
+  setInterval(function(){ LB.place(false); },700);
 };
 })();
