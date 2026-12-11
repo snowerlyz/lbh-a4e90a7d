@@ -9,7 +9,7 @@ var bc=new BroadcastChannel(CH);
 var layout=null, busy=false, gotPos=false;
 /* 各頁按鈕中心位置（以 1920×1080 遊戲畫面座標）；null＝不顯示 */
 var POS={"載入頁":null,"開始":[1755,85],"地圖":[205,85],"遊玩次數":[1755,85]};
-function posFor(n){ if(!n) return null; if(n in POS) return POS[n]; if(/^第.關-(考試|檔案)$/.test(n)) return [1420,110]; return [1755,85]; }
+function posFor(n){ if(!n||n==="載入頁") return null; return [136,76]; }
 var BW=230;   /* 按鈕寬（遊戲座標）*/
 var el=document.createElement("div"); el.id="lbLangBtn"; el.setAttribute("role","button"); el.setAttribute("tabindex","0");
 var img=document.createElement("img"); img.draggable=false; img.alt="中文 / EN"; el.appendChild(img);

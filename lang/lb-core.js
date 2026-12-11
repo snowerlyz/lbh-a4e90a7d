@@ -89,14 +89,7 @@ function boxesOf(rt,vp){
 function overlap(r,bs){ var a=0; for(var i=0;i<bs.length;i++){ var b=bs[i];
   var w=Math.min(r.x+BW,b.right)-Math.max(r.x,b.left), h=Math.min(r.y+BH,b.bottom)-Math.max(r.y,b.top);
   if(w>0&&h>0) a+=w*h; } return a; }
-function candidates(name,vp){
-  var c=[], tr={x:vp.right-MG-BW,y:vp.top+MG}, tl={x:vp.left+MG,y:vp.top+MG};
-  (PREF[name]||(/^第.關-/.test(name)?[[1420,110]]:["tr"])).forEach(function(p){
-    if(p==="tr") c.push(tr); else if(p==="tl") c.push(tl); else c.push({x:p[0]-BW/2,y:p[1]-BH/2}); });
-  for(var row=0;row<3;row++){ var y=vp.top+MG+row*(BH+12);
-    for(var x=vp.right-MG-BW;x>=vp.left+MG;x-=30) c.push({x:x,y:y}); }
-  return c;
-}
+function candidates(name,vp){ return [{x:vp.left+MG,y:vp.top+MG}]; } /* 所有頁面固定左上角 */
 function sendPos(rt,ref,r){
   var p1=ref._$layerToCssPx$_(r.x,r.y), p2=ref._$layerToCssPx$_(r.x+BW,r.y+BH);
   post({type:"pos",left:p1[0],top:p1[1],width:p2[0]-p1[0]});
@@ -108,7 +101,7 @@ LB.place=function(force){
     var ls=rt.layout._$getAllLayers$_(), ref=ls[ls.length-1], vp=ref.getViewport();
     var vk=[vp.left,vp.top,vp.right,vp.bottom].map(Math.round).join(",");
     var bs=boxesOf(rt,vp);
-    if(!force&&cur&&curName===name&&vk===lastVp&&overlap(cur,bs)===0) return;
+    if(!force&&cur&&curName===name&&vk===lastVp) return;
     var best=null,bo=Infinity, cs=candidates(name,vp);
     for(var i=0;i<cs.length;i++){ var o=overlap(cs[i],bs); if(o<bo){bo=o;best=cs[i]; if(o===0) break;} }
     cur=best; curName=name; lastVp=vk; sendPos(rt,ref,best);
