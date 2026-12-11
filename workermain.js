@@ -28,49 +28,39 @@ self.fetch=function(input,init){
 };
 function nm(o){ if(!o)return ""; return o.name||o._$name$_||""; }
 function layoutName(rt){ try{ var L=rt.layout||rt._$layout$_; return nm(L);}catch(e){return "";} }
-/* 由圖集裁出單張 */
-function sheetDir(lang,sheet){ return (lang==="en"&&LB.enSet.has(sheet))?"images_en/":"images/"; }
-function getSheet(cache,lang,sheet){
-  var k=sheetDir(lang,sheet)+sheet;
-  if(!cache[k]) cache[k]=rawFetch(k).then(function(r){return r.blob();}).then(function(b){return createImageBitmap(b,{premultiplyAlpha:"none"});});
-  return cache[k];
-}
-function mkCanvas(w,h){ if(typeof OffscreenCanvas!=="undefined") return new OffscreenCanvas(w,h); var c=document.createElement("canvas"); c.width=w; c.height=h; return c; }
-function frameBlob(cache,lang,e){
-  return getSheet(cache,lang,e[2]).then(function(bmp){
-    var x=e[3],y=e[4],w=e[5],h=e[6],rot=e[7];
-    var c=mkCanvas(w,h),g=c.getContext("2d");
-    if(rot){ g.translate(0,h); g.rotate(-Math.PI/2); g.drawImage(bmp,x,y,h,w,0,0,h,w); }
-    else g.drawImage(bmp,x,y,w,h,0,0,w,h);
-    if(c.convertToBlob) return c.convertToBlob({type:"image/png"});
-    return new Promise(function(res){ c.toBlob(res,"image/png"); });
+/* 單張素材：lang/zh、lang/en 各一份，先全部下載好再一次替換 */
+var blobCache={};
+function spriteUrl(lang,e){ return "lang/"+lang+"/"+e[8]+".webp"; }
+function getBlob(lang,e){ var u=spriteUrl(lang,e); if(!blobCache[u]) blobCache[u]=rawFetch(u).then(function(r){ if(!r.ok) throw new Error(r.status+" "+u); return r.blob(); }).catch(function(err){ delete blobCache[u]; throw err; }); return blobCache[u]; }
+function pool(items,n,fn){ var i=0; function next(){ if(i>=items.length) return Promise.resolve(); var it=items[i++]; return Promise.resolve(fn(it)).catch(function(){}).then(next); } var ws=[]; for(var k=0;k<Math.min(n,items.length);k++) ws.push(next()); return Promise.all(ws); }
+function typeOf(rt,n){ var O=rt._$objects$_; return O[n]||O["_$"+n+"$_"]; }
+function applyNames(rt,names,lang){
+  var todo=names.filter(function(n){ return (LB.applied[n]||LB.pageLang)!==lang && LB.man.types[n]; });
+  if(!todo.length) return Promise.resolve();
+  var jobs=[]; todo.forEach(function(n){ LB.man.types[n].forEach(function(e){ jobs.push(e); }); });
+  var blobs={};
+  return pool(jobs,8,function(e){ return getBlob(lang,e).then(function(b){ blobs[e[8]]=b; }); }).then(function(){
+    var ps=[];
+    todo.forEach(function(n){
+      var ents=LB.man.types[n], oc=typeOf(rt,n); if(!oc) return;
+      var insts=oc._$getAllInstances$_(); if(!insts.length) return; var inst=insts[0];
+      if(ents.length===1){ var b=blobs[ents[0][8]]; if(!b) return;
+        ps.push(Promise.resolve(inst._$replaceCurrentAnimationFrame$_(b)).then(function(){ LB.applied[n]=lang; }).catch(function(err){ console.warn("[LB]",n,err); })); return; }
+      ps.push((function(){ var cur=inst._$animationFrame$_; inst._$stopAnimation$_(); var p=Promise.resolve();
+        ents.forEach(function(e){ p=p.then(function(){ var b=blobs[e[8]]; if(!b) return; inst._$animationFrame$_=e[1]; return inst._$replaceCurrentAnimationFrame$_(b); }); });
+        return p.then(function(){ inst._$animationFrame$_=cur; LB.applied[n]=lang; if(n==="doll_") inst._$startAnimation$_("current-frame"); }).catch(function(err){ console.warn("[LB]",n,err); }); })());
+    });
+    return Promise.all(ps);
   });
 }
-function applyType(rt,cache,n,lang){
-  var ents=LB.man.types[n]; var O=rt._$objects$_; var oc=O[n]||O["_$"+n+"$_"];
-  if(!ents||!oc) return Promise.resolve();
-  var insts=oc._$getAllInstances$_(); if(!insts.length) return Promise.resolve(false);
-  var inst=insts[0];
-  if(ents.length===1){
-    return frameBlob(cache,lang,ents[0]).then(function(b){return inst._$replaceCurrentAnimationFrame$_(b);}).then(function(){LB.applied[n]=lang;});
-  }
-  // 多影格（開場卷軸、載入娃娃）
-  var cur=inst._$animationFrame$_; inst._$stopAnimation$_();
-  var p=Promise.resolve();
-  ents.forEach(function(e){ p=p.then(function(){return frameBlob(cache,lang,e);}).then(function(b){ inst._$animationFrame$_=e[1]; return inst._$replaceCurrentAnimationFrame$_(b); }); });
-  return p.then(function(){ inst._$animationFrame$_=cur; LB.applied[n]=lang; if(n==="doll_") inst._$startAnimation$_("current-frame"); });
+/* 進入每一頁後，背景預先下載另一種語言的素材，切換時就不用等 */
+function prefetchOther(rt,name){
+  var other=LB.lang==="en"?"zh":"en", names=(LB.man.layouts[name]||[]), jobs=[];
+  names.forEach(function(n){ (LB.man.types[n]||[]).forEach(function(e){ jobs.push(e); }); });
+  pool(jobs,3,function(e){ return getBlob(other,e); });
 }
-function closeCache(cache){ Object.keys(cache).forEach(function(k){ cache[k].then(function(b){try{b.close();}catch(e){}}); }); }
-function applyNames(rt,names,lang){
-  var todo=names.filter(function(n){ return (LB.applied[n]||LB.pageLang)!==lang; });
-  if(!todo.length) return Promise.resolve();
-  var cache={}; var p=Promise.resolve();
-  todo.forEach(function(n){ p=p.then(function(){return applyType(rt,cache,n,lang);}).catch(function(err){console.warn("[LB]",n,err);}); });
-  return p.then(function(){closeCache(cache);});
-}
-
 /* 按鈕自動找空位：不擋到任何畫面上的物件 */
-var BW=240, BH=BW*237/477, MG=16, PREF={"開始":["tr","tl"],"地圖":["tl","tr"],"遊玩次數":["tr","tl"]};
+var BW=250, BH=BW*176/560, MG=16, PREF={"開始":["tr","tl"],"地圖":["tl","tr"],"遊玩次數":["tr","tl"]};
 var cur=null, curName=null, lastVp="";
 function boxesOf(rt,vp){
   var out=[], O=rt._$objects$_, area=vp.width*vp.height;
@@ -80,7 +70,7 @@ function boxesOf(rt,vp){
       if(!n._$getBoundingBox$_||n.isVisible===false||n.opacity===0) continue;
       var ly=n._$layer$_; if(ly&&(ly.isVisible===false||ly.opacity===0)) continue;
       var b=n._$getBoundingBox$_(), w=b.right-b.left, h=b.bottom-b.top;
-      if(w*h>area*0.35) continue;
+      if(w*h>area*0.6) continue;
       if(b.right<=vp.left||b.left>=vp.right||b.bottom<=vp.top||b.top>=vp.bottom) continue;
       out.push(b);
     }catch(e){} } });
@@ -89,7 +79,11 @@ function boxesOf(rt,vp){
 function overlap(r,bs){ var a=0; for(var i=0;i<bs.length;i++){ var b=bs[i];
   var w=Math.min(r.x+BW,b.right)-Math.max(r.x,b.left), h=Math.min(r.y+BH,b.bottom)-Math.max(r.y,b.top);
   if(w>0&&h>0) a+=w*h; } return a; }
-function candidates(name,vp){ return [{x:vp.left+MG,y:vp.top+MG}]; } /* 所有頁面固定左上角 */
+function candidates(name,vp){ /* 以左上角為優先；被擋住就找離左上角最近、不擋任何物件的位置 */
+  var c=[], x0=vp.left+MG, y0=vp.top+MG, ymax=vp.top+vp.height*0.45;
+  for(var y=y0;y<=ymax;y+=20) for(var x=x0;x<=vp.right-MG-BW;x+=20) c.push({x:x,y:y,d:Math.hypot(x-x0,(y-y0)*1.3)});
+  c.sort(function(p,q){return p.d-q.d;}); return c;
+}
 function sendPos(rt,ref,r){
   var p1=ref._$layerToCssPx$_(r.x,r.y), p2=ref._$layerToCssPx$_(r.x+BW,r.y+BH);
   post({type:"pos",left:p1[0],top:p1[1],width:p2[0]-p1[0]});
@@ -101,7 +95,7 @@ LB.place=function(force){
     var ls=rt.layout._$getAllLayers$_(), ref=ls[ls.length-1], vp=ref.getViewport();
     var vk=[vp.left,vp.top,vp.right,vp.bottom].map(Math.round).join(",");
     var bs=boxesOf(rt,vp);
-    if(!force&&cur&&curName===name&&vk===lastVp) return;
+    if(!force&&cur&&curName===name&&vk===lastVp&&overlap(cur,bs)===0) return;
     var best=null,bo=Infinity, cs=candidates(name,vp);
     for(var i=0;i<cs.length;i++){ var o=overlap(cs[i],bs); if(o<bo){bo=o;best=cs[i]; if(o===0) break;} }
     cur=best; curName=name; lastVp=vk; sendPos(rt,ref,best);
@@ -117,11 +111,12 @@ LB.setLang=function(lang){
 };
 LB.onStartup=function(rt){
   LB.rt=rt;
-  rt.addEventListener("beforeanylayoutstart",function(){
+  rt.addEventListener("beforeanylayoutstart",function(){ blobCache={};
     var name=layoutName(rt); post({type:"layout",name:name});
     return enqueue(function(){ return manP.then(function(){ return applyNames(rt,LB.man.layouts[name]||[],LB.lang); }); });
   });
-  rt.addEventListener("afteranylayoutstart",function(){ post({type:"layout",name:layoutName(rt)}); LB.place(true); setTimeout(function(){LB.place(true);},1200); });
+  rt.addEventListener("afteranylayoutstart",function(){ post({type:"layout",name:layoutName(rt)}); LB.place(true); setTimeout(function(){LB.place(true);},1200);
+    var nm_=layoutName(rt); setTimeout(function(){ manP.then(function(){ prefetchOther(rt,nm_); }); },2500); });
   setInterval(function(){ LB.place(false); },700);
 };
 })();
