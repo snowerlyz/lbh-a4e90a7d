@@ -29,13 +29,14 @@ function veilOff(){ veil.classList.remove("on"); }
 var pre={zh:new Image(),en:new Image()}; pre.zh.src="lang/btn_zh.webp"; pre.en.src="lang/btn_en.webp";
 function render(){ img.src="lang/btn_"+lang+".webp"; }
 function place(){
-  if(gotPos) return;
-  var p=posFor(layout), cv=document.querySelector("canvas");
-  if(!p||!cv){ el.style.display="none"; return; }
-  var r=cv.getBoundingClientRect(); if(!r.width){ el.style.display="none"; return; }
-  var s=Math.min(r.width/1920,r.height/1080), ox=r.left+(r.width-1920*s)/2, oy=r.top+(r.height-1080*s)/2;
-  var w=BW*s, h=w*176/560;
-  el.style.width=w+"px"; el.style.left=(ox+p[0]*s-w/2)+"px"; el.style.top=(oy+p[1]*s-h/2)+"px"; el.style.display="block";
+  /* 固定在畫面右上角，不隨遊戲物件移動，也不會超出螢幕 */
+  if(!layout||layout==="載入頁"){ el.style.display="none"; return; }
+  var cv=document.querySelector("canvas"); if(!cv){ el.style.display="none"; return; }
+  var r=cv.getBoundingClientRect(), vw=document.documentElement.clientWidth||innerWidth, vh=document.documentElement.clientHeight||innerHeight;
+  var L=Math.max(r.left,0), T=Math.max(r.top,0), R=Math.min(r.right,vw), B=Math.min(r.bottom,vh);
+  if(R-L<10||B-T<10){ el.style.display="none"; return; }
+  var s=Math.min(r.width/1920,r.height/1080), m=Math.max(6,14*s), w=Math.min(BW*s,(R-L)*0.4), h=w*176/560;
+  el.style.width=w+"px"; el.style.left=(R-m-w)+"px"; el.style.top=(T+m)+"px"; el.style.display="block";
 }
 function stop(e){ e.stopPropagation(); }
 ["pointerdown","pointerup","pointermove","mousedown","mouseup","touchstart","touchend","click","dblclick"].forEach(function(t){ el.addEventListener(t,stop,{passive:true}); });
@@ -52,7 +53,7 @@ el.addEventListener("keydown",function(e){ if(e.key==="Enter"||e.key===" "){ e.p
 bc.onmessage=function(e){ var d=e.data||{};
   if(d.type==="hello") bc.postMessage({type:"lang-init",lang:lang});
   else if(d.type==="layout"){ layout=d.name; place(); }
-  else if(d.type==="pos"){ gotPos=true;
+  else if(d.type==="pos"){ return;
     if(d.hide){ el.style.display="none"; return; }
     el.style.width=d.width+"px"; el.style.left=d.left+"px"; el.style.top=d.top+"px"; el.style.display="block"; }
   else if(d.type==="applied"){ busy=false; el.classList.remove("busy"); setTimeout(veilOff,120); }

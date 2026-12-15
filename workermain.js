@@ -115,9 +115,9 @@ LB.onStartup=function(rt){
     var name=layoutName(rt); post({type:"layout",name:name});
     return enqueue(function(){ return manP.then(function(){ return applyNames(rt,LB.man.layouts[name]||[],LB.lang); }); });
   });
-  rt.addEventListener("afteranylayoutstart",function(){ post({type:"layout",name:layoutName(rt)}); LB.place(true); setTimeout(function(){LB.place(true);},1200);
+  rt.addEventListener("afteranylayoutstart",function(){ post({type:"layout",name:layoutName(rt)}); 
     var nm_=layoutName(rt); setTimeout(function(){ manP.then(function(){ prefetchOther(rt,nm_); }); },2500); });
-  setInterval(function(){ LB.place(false); },700);
+  /* 按鈕位置改由頁面固定在右上角 */
 };
 })();
 
