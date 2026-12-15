@@ -56,7 +56,7 @@ function applyNames(rt,names,lang){
 /* 進入每一頁後，背景預先下載另一種語言的素材，切換時就不用等 */
 function prefetchOther(rt,name){
   var other=LB.lang==="en"?"zh":"en", names=(LB.man.layouts[name]||[]), jobs=[];
-  names.forEach(function(n){ (LB.man.types[n]||[]).forEach(function(e){ jobs.push(e); }); });
+  names.forEach(function(n){ var es=LB.man.types[n]||[]; if(es.length===1) jobs.push(es[0]); }); /* 多影格動畫（開場卷軸）不預載，省流量 */
   pool(jobs,3,function(e){ return getBlob(other,e); });
 }
 /* 按鈕自動找空位：不擋到任何畫面上的物件 */
